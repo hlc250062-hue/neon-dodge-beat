@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>NEON DODGE: OMNI-LEGACY FINAL</title>
+    <style>
+        :root { 
+            --rare: #0070dd; --srare: #a335ee; --epic: #ff00ff; 
+            --legend: #ff8000; --special: #ff4444; --ult: #00ffcc;
+            --exotic: #ff0055; --neon: #00f2ff; --bg: #0a0a0f; 
+        }
+        body { margin: 0; background: #000; color: #fff; font-family: 'Segoe UI', sans-serif; overflow: hidden; touch-action: none; }
+        
+        /* Unified UI Hierarchy */
+        #ui-layer { position: absolute; inset: 0; display: flex; justify-content: center; align-items: center; background: radial-gradient(circle, #1a1a2e 0%, #000 100%); z-index: 2000; }
+        #menu-box { width: 95%; max-width: 480px; background: var(--bg); border: 2px solid #222; border-radius: 20px; display: flex; flex-direction: column; height: 85vh; overflow: hidden; }
+        
+        .nav-main { display: flex; background: #111; border-bottom: 2px solid #333; }
+        .nav-btn { flex: 1; padding: 15px; border: none; background: none; color: #666; cursor: pointer; font-size: 10px; font-weight: bold; text-transform: uppercase; }
+        .nav-btn.active { color: var(--neon); background: rgba(0,242,255,0.05); border-bottom: 3px solid var(--neon); }
+
+        .content { padding: 20px; flex-grow: 1; overflow-y: auto; }
+        .tab-pane { display: none; }
+        .tab-pane.active { display: block; }
+
+        /* Daily Rewards */
+        .daily-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin: 15px 0; }
+        .day-box { background: #111; border: 1px solid #333; height: 40px; border-radius: 5px; display: flex; align-items: center; justify-content: center; font-size: 10px; color: #444; }
+        .day-box.claimed { background: var(--ult); color: #000; border-color: var(--ult); }
+        .day-box.current { border-color: var(--neon); color: var(--neon); box-shadow: 0 0 5px var(--neon); }
+
+        .card { background: rgba(255,255,255,0.03); border: 1px solid #222; padding: 15px; border-radius: 12px; margin-bottom: 12px; }
+        .btn-roll { background: #1a1a1a; border: 1px solid #444; color: #fff; padding: 10px; width: 100%; border-radius: 8px; cursor: pointer; font-weight: bold; margin-top: 5px; }
+        .btn-roll:active { transform: scale(0.98); border-color: var(--neon); }
+        
+        .btn-launch { background: #00ff66; border: none; padding: 18px; font-size: 18px; font-weight: 900; width: 100%; cursor: pointer; text-transform: uppercase; }
+        
+        #hud { position: absolute; top: 0; width: 100%; padding: 15px; display: none; justify-content: space-between; z-index: 500; background: rgba(0,0,0,0.8); box-sizing: border-box; font-family: monospace; }
+        #ability-btn { position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%); width: 70px; height: 70px; border-radius: 50%; border: 4px solid var(--neon); background: #000; color: #fff; font-weight: bold; display: none; z-index: 600; cursor: pointer; }
+        canvas { display: none; position: absolute; top:0; left:0; z-index: 10; }
+    </style>
+</head>
+<body>
+
+    <div id="hud">
+        <div id="h-world" style="color:var(--ult)">W1</div>
+        <div id="h-score">0</div>
+        <div style="color:var(--neon)">WINS: <span id="h-wins">0</span></div>
+        <div id="h-hp" style="color:var(--special)">❤ 5</div>
+    </div>
+    <button id="ability-btn" onclick="useAbility()">0%</button>
+
+    <div id="ui-layer">
+        <div id="menu-box">
+            <div class="nav-main">
+                <button class="nav-btn active" onclick="setTab('home', this)">Home</button>
+                <button class="nav-btn" onclick="setTab('garage', this)">Garage</button>
+                <button class="nav-btn" onclick="setTab('forge', this)">Forge</button>
+                <button class="nav-btn" onclick="setTab('rebirth', this)">Rebirth</button>
+            </div>
+
+            <div class="content">
+                <div id="home" class="tab-pane active">
+                    <div class="card">
+                        <div style="font-size: 12px; color: var(--legend);">7-DAY REWARD STREAK</div>
+                        <div class="daily-grid" id="daily-grid"></div>
+                        <button class="btn-roll" id="claim-btn" onclick="claimReward()">Claim Daily Wins</button>
+                    </div>
+                    <div style="text-align: center; margin-top: 20px;">
+                        <span style="font-size: 10px; color: #555;">TOTAL WINS</span>
+                        <div style="font-size: 40px; font-weight: 900; color: #0f6;" id="stat-wins">0</div>
+                    </div>
+                </div>
+
+                <div id="garage" class="tab-pane">
+                    <div class="card">
+                        <span style="font-size: 9px; color: #555;">EQUIPPED DRONE</span>
+                        <div id="g-drone" style="font-size: 18px; font-weight: bold; color: var(--rare);">Scouter</div>
+                        <button class="btn-roll" onclick="rollItem('drone', 25)">Roll Drone (25W)</button>
+                    </div>
+                    <div class="card">
+                        <span style="font-size: 9px; color: #555;">ACTIVE ABILITY</span>
+                        <div id="g-ability" style="font-size: 18px; font-weight: bold; color: var(--rare);">Shield</div>
+                        <button class="btn-roll" onclick="rollItem('ability', 15)">Roll Ability (15W)</button>
+                    </div>
+                </div>
+
+                <div id="forge" class="tab-pane">
+                    <div class="card" style="text-align: center;">
+                        <h2 style="color: var(--epic);">FORGE LAB</h2>
+                        <p style="font-size: 11px; color: #888;">Scrap wins for Forge Materials.</p>
+                        <div style="font-size: 24px; color: var(--ult);"><span id="scrap-count">0</span> / 100</div>
+                        <button class="btn-roll" onclick="forgeAction()">Trade 10 Wins → 20 Scrap</button>
+                    </div>
+                </div>
+
+                <div id="rebirth" class="tab-pane">
+                    <div class="card" style="text-align: center;">
+                        <h2 style="color: var(--exotic);">REBIRTH</h2>
+                        <div style="font-size: 20px;">Multiplier: x<span id="reb-mult">1.0</span></div>
+                        <button class="btn-roll" style="color: var(--exotic); border-color: var(--exotic);" onclick="rebirthAction()">Rebirth (Costs 250 Wins)</button>
+                    </div>
+                </div>
+            </div>
+
+            <button class="btn-launch" onclick="startGame()">Launch Mission</button>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+
+        // --- Persistent Data ---
+        let wins = parseInt(localStorage.getItem('nd_wins')) || 0;
+        let scrap = parseInt(localStorage.getItem('nd_scrap')) || 0;
+        let rebirths = parseFloat(localStorage.getItem('nd_reb')) || 1.0;
+        let streak = parseInt(localStorage.getItem('nd_streak')) || 0;
+        let lastClaim = parseInt(localStorage.getItem('nd_last')) || 0;
+
+        const POOL = {
+            drone: ["Sentry", "Volt", "Wave", "Atlas", "Omen", "Zenith"], // Simplified 1 per tier for demo
+            ability: ["Shield", "Nova", "Freeze", "Ghost", "Void", "God-Mode"]
+        };
+        const TIERS = ["Rare", "Super Rare", "Epic", "Legendary", "Special", "Ultimate"];
+        const T_COLS = ["#0070dd", "#a335ee", "#ff00ff", "#ff8000", "#ff4444", "#00ffcc"];
+
+        let loadout = { 
+            drone: { n: "Sentry", r: "Rare", c: T_COLS[0] },
+            ability: { n: "Shield", r: "Rare", c: T_COLS[0] }
+        };
+
+        // --- Daily Logic ---
+        function setupDaily() {
+            const grid = document.getElementById('daily-grid');
+            grid.innerHTML = '';
+            let now = Date.now();
+            let hoursSince = (now - lastClaim) / (1000 * 60 * 60);
+
+            if (hoursSince > 48) streak = 0; 
+            
+            for (let i = 0; i < 7; i++) {
+                let box = document.createElement('div');
+                box.className = 'day-box' + (i < streak ? ' claimed' : (i === streak ? ' current' : ''));
+                box.innerText = 'D' + (i + 1);
+                grid.appendChild(box);
+            }
+            document.getElementById('claim-btn').disabled = hoursSince < 24;
+        }
+
+        function claimReward() {
+            wins += (streak + 1) * 10;
+            streak = (streak + 1) % 7;
+            lastClaim = Date.now();
+            save(); updateUI(); setupDaily();
+        }
+
+        // --- Menu Logic ---
+        function setTab(id, btn) {
+            document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+            btn.classList.add('active');
+        }
+
+        function rollItem(type, cost) {
+            if (wins < cost) return alert("Low Wins!");
+            wins -= cost;
+            let tidx = Math.floor(Math.random() * TIERS.length);
+            loadout[type] = { n: POOL[type][tidx], r: TIERS[tidx], c: T_COLS[tidx] };
+            save(); updateUI();
+        }
+
+        function save() {
+            localStorage.setItem('nd_wins', wins);
+            localStorage.setItem('nd_scrap', scrap);
+            localStorage.setItem('nd_reb', rebirths);
+            localStorage.setItem('nd_streak', streak);
+            localStorage.setItem('nd_last', lastClaim);
+        }
+
+        function updateUI() {
+            document.getElementById('stat-wins').innerText = wins;
+            document.getElementById('h-wins').innerText = wins;
+            document.getElementById('scrap-count').innerText = scrap;
+            document.getElementById('reb-mult').innerText = rebirths.toFixed(1);
+            document.getElementById('g-drone').innerText = loadout.drone.n;
+            document.getElementById('g-drone').style.color = loadout.drone.c;
+            document.getElementById('g-ability').innerText = loadout.ability.n;
+            document.getElementById('g-ability').style.color = loadout.ability.c;
+        }
+
+        // --- Gameplay Logic ---
+        let gameActive = false, score = 0, player = { x: canvas.width/2, hp: 5, inv: 0 }, objects = [], energy = 0;
+
+        function startGame() {
+            gameActive = true; score = 0; player.hp = 5; objects = []; energy = 0;
+            document.getElementById('ui-layer').style.display = 'none';
+            document.getElementById('hud').style.display = 'flex';
+            document.getElementById('ability-btn').style.display = 'block';
+            canvas.style.display = 'block';
+            loop();
+        }
+
+        function loop() {
+            if (!gameActive) return;
+            ctx.fillStyle = score > 12000 ? "#1a0000" : "#000";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            let speed = 7 + (score / 3000);
+            if (energy < 100) energy += 0.1;
+            document.getElementById('ability-btn').innerText = Math.floor(energy) + "%";
+
+            // Object Spawning
+            if (Math.random() < 0.05 + (score/50000)) {
+                objects.push({ x: Math.random() * canvas.width, y: -20, r: 10 + Math.random() * 10 });
+            }
+
+            objects.forEach((o, i) => {
+                o.y += speed;
+                ctx.fillStyle = score > 12000 ? "#ff0000" : "#fff";
+                ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2); ctx.fill();
+
+                // Collision
+                if (Math.hypot(o.x - player.x, o.y - (canvas.height - 80)) < o.r + 15) {
+                    if (player.inv <= 0) {
+                        player.hp--;
+                        if (player.hp <= 0) { gameActive = false; location.reload(); }
+                    }
+                    objects.splice(i, 1);
+                }
+                if (o.y > canvas.height) { objects.splice(i, 1); score += 10 * rebirths; }
+            });
+
+            // Player Render
+            ctx.fillStyle = player.inv > 0 ? loadout.ability.c : "#fff";
+            ctx.fillRect(player.x - 20, canvas.height - 80, 40, 10);
+            if (player.inv > 0) player.inv--;
+
+            document.getElementById('h-score').innerText = Math.floor(score);
+            document.getElementById('h-hp').innerText = "❤ " + player.hp;
+            document.getElementById('h-world').innerText = score > 8000 ? "W3" : (score > 4000 ? "W2" : "W1");
+
+            requestAnimationFrame(loop);
+        }
+
+        function useAbility() {
+            if (energy < 100) return;
+            energy = 0;
+            player.inv = 200; // Simplified ability: Invincibility
+        }
+
+        window.ontouchmove = e => player.x = e.touches[0].clientX;
+        setupDaily(); updateUI();
+    </script>
+</body>
+</html>
